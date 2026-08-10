@@ -9,12 +9,17 @@ export interface TonightSuggestion {
   takeoutIdeas: string[]
   proteinIdeas: string[]
   tone: 'plenty' | 'moderate' | 'tight' | 'over'
+  weeklyNote?: string
+  /** Never suggest extreme next-day cuts. */
+  noRevengeDiet: true
 }
 
 export function buildTonightSuggestion(
   plan: DayPlan,
   remaining: number,
   eatenProtein: number,
+  weeklyRemaining?: number,
+  steadyWeek = false,
 ): TonightSuggestion {
   const proteinLeft = Math.max(0, plan.proteinG - eatenProtein)
   const dinnerIdeas: string[] = []
@@ -23,6 +28,7 @@ export function buildTonightSuggestion(
 
   let tone: TonightSuggestion['tone'] = 'moderate'
   let title = '今晚还能怎么吃'
+  const weekLeft = weeklyRemaining ?? plan.weeklyBudget
 
   if (remaining >= 700) {
     tone = 'plenty'
@@ -50,6 +56,20 @@ export function buildTonightSuggestion(
     takeoutIdeas.push('今晚尽量不点高热量外卖')
   }
 
+  // Gentle weekly context — never auto-slash tomorrow
+  let weeklyNote =
+    weekLeft > 0
+      ? `本周饮食预算大约还剩 ${Math.round(weekLeft)} kcal，用几天慢慢走稳即可。`
+      : '本周已经比较满了，之后几顿按方案吃，不要靠明天大砍补偿。'
+
+  if (steadyWeek && remaining < 0 && weekLeft > plan.calorieBudget) {
+    const gentle = Math.min(150, Math.round(Math.abs(remaining) / 3))
+    weeklyNote += ` 你开启了「把这周走稳」：后面几天建议每晚大约少 ${gentle} kcal（不低于安全线），自愿温和调整。`
+    if (tone !== 'over') {
+      dinnerIdeas.push(`自愿收一点：这顿大约按 ${Math.max(150, remaining - gentle)} kcal 内安排`)
+    }
+  }
+
   if (proteinLeft >= 25) {
     dinnerIdeas.unshift(`蛋白质还差约 ${Math.round(proteinLeft)} g：优先鸡蛋、鸡胸、鱼、奶`)
   }
@@ -62,6 +82,8 @@ export function buildTonightSuggestion(
     takeoutIdeas,
     proteinIdeas,
     tone,
+    weeklyNote,
+    noRevengeDiet: true,
   }
 }
 

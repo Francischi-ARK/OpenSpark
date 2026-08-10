@@ -1,23 +1,35 @@
-import { useMemo, useState } from 'react'
-import { useApp } from '../state/AppState'
+import { useState } from 'react'
 import { WeightTrend } from '../components/WeightTrend'
+import { CHINESE_FOOD_DB } from '../lib/foodDb'
+import { hasVisionKey } from '../lib/settings'
+import { useApp } from '../state/AppState'
 
 export function MeScreen() {
-  const { profile, weights, addWeight, day, resetDemo, plan, burned, exerciseCredit } = useApp()
+  const {
+    profile,
+    weights,
+    addWeight,
+    day,
+    resetDemo,
+    plan,
+    burned,
+    exerciseCredit,
+    settings,
+    updateSettings,
+  } = useApp()
   const [kg, setKg] = useState(String(profile?.weightKg ?? ''))
-
-  const latest = weights[0]
-  const disclaimer = useMemo(
-    () => '日减提供生活方式估算，不构成医疗建议。特殊体质请咨询专业人士。',
-    [],
-  )
+  const [apiKey, setApiKey] = useState(settings.visionApiKey)
+  const [baseUrl, setBaseUrl] = useState(settings.visionBaseUrl)
+  const [model, setModel] = useState(settings.visionModel)
 
   if (!profile || !plan) return null
+
+  const latest = weights[0]
 
   return (
     <div className="screen">
       <div className="brand-mark">我的</div>
-      <p className="sub">{profile.name} 的减脂日记 · 看趋势，不看单日</p>
+      <p className="sub">{profile.name} 的减脂日记 · M1：识图 / 条码 / 周均衡</p>
 
       <div className="panel" style={{ marginTop: 18 }}>
         <div className="row">
@@ -57,6 +69,64 @@ export function MeScreen() {
       </div>
 
       <div className="panel" style={{ marginTop: 14 }}>
+        <div className="eyebrow">识图 API（可选）</div>
+        <p className="hint" style={{ marginTop: 8 }}>
+          填写 OpenAI 兼容 Key 后，拍照走真实多模态识别；Key 只存在本机。未填写则用演示识别（仍走确认流 +{' '}
+          {CHINESE_FOOD_DB.length} 道中餐库）。
+        </p>
+        <div className="field" style={{ marginTop: 10 }}>
+          <label>API Key</label>
+          <input
+            type="password"
+            value={apiKey}
+            placeholder="sk-..."
+            onChange={(e) => setApiKey(e.target.value)}
+            autoComplete="off"
+          />
+        </div>
+        <div className="field" style={{ marginTop: 10 }}>
+          <label>Base URL</label>
+          <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+        </div>
+        <div className="field" style={{ marginTop: 10 }}>
+          <label>Model</label>
+          <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="gpt-4o-mini" />
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary btn-block"
+          style={{ marginTop: 12 }}
+          onClick={() =>
+            updateSettings({
+              visionApiKey: apiKey.trim(),
+              visionBaseUrl: baseUrl.trim() || 'https://api.openai.com/v1',
+              visionModel: model.trim() || 'gpt-4o-mini',
+            })
+          }
+        >
+          保存识图设置
+        </button>
+        <p className="hint" style={{ marginTop: 8 }}>
+          当前：{hasVisionKey({ ...settings, visionApiKey: apiKey }) || hasVisionKey(settings) ? '已配置' : '未配置'}
+        </p>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <div className="eyebrow">周均衡</div>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, fontSize: 14 }}>
+          <input
+            type="checkbox"
+            checked={settings.steadyWeek}
+            onChange={(e) => updateSettings({ steadyWeek: e.target.checked })}
+            style={{ marginTop: 3 }}
+          />
+          <span>
+            自愿开启「把这周走稳」：超吃后只做温和建议，<strong>绝不自动要求明天减半</strong>。
+          </span>
+        </label>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
         <div className="eyebrow">今日运动</div>
         <div className="list" style={{ marginTop: 10 }}>
           {day.exercises.length === 0 && <p className="hint">还没有运动记录</p>}
@@ -79,15 +149,15 @@ export function MeScreen() {
 
       <div className="healthkit-banner" style={{ marginTop: 14 }}>
         <div>
-          <strong>路线图：先验证识图闭环，再接 HealthKit</strong>
+          <strong>M1 已完成主线 · M2 将接行程 / HealthKit / Buddy</strong>
           <p className="hint" style={{ marginTop: 6 }}>
-            当前优先：真实识别 + 分量纠正 +「今晚怎么吃」。iOS / HealthKit 放在闭环跑通之后。
+            手机浏览器可「添加到主屏幕」当作 App 使用。条码数据来自 Open Food Facts。
           </p>
         </div>
       </div>
 
       <p className="hint" style={{ marginTop: 16 }}>
-        {disclaimer}
+        日减提供生活方式估算，不构成医疗建议。特殊体质请咨询专业人士。
       </p>
 
       <button

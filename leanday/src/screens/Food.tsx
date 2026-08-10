@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useRef, useState } from 'react'
+import { draftFromBarcode, fetchOpenFoodFacts } from '../lib/openFoodFacts'
 import { applyClarifyingOption, type RecognitionDraft } from '../lib/recognize'
+import { hasVisionKey } from '../lib/settings'
 import type { FoodItem } from '../lib/types'
 import { useApp } from '../state/AppState'
 
@@ -14,6 +16,7 @@ export function FoodScreen() {
     removeFood,
     remaining,
     recentFoods,
+    settings,
   } = useApp()
   const inputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -21,6 +24,7 @@ export function FoodScreen() {
   const [saved, setSaved] = useState<FoodItem | null>(null)
   const [manualName, setManualName] = useState('')
   const [manualKcal, setManualKcal] = useState('300')
+  const [barcode, setBarcode] = useState('')
   const [error, setError] = useState('')
 
   const onPick = async (file: File) => {
@@ -31,8 +35,24 @@ export function FoodScreen() {
       const dataUrl = await readFile(file)
       const next = await analyzePhoto(dataUrl)
       setDraft(next)
-    } catch {
-      setError('识别失败，请重试或改用手动 / 再吃一次')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '识别失败，请重试或改用条码 / 手动')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onBarcode = async () => {
+    setError('')
+    setSaved(null)
+    setBusy(true)
+    try {
+      const product = await fetchOpenFoodFacts(barcode)
+      const next = draftFromBarcode(product, 1)
+      next.source = 'barcode'
+      setDraft(next)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '条码查询失败')
     } finally {
       setBusy(false)
     }
@@ -42,7 +62,8 @@ export function FoodScreen() {
     <div className="screen">
       <div className="brand-mark">饮食记录</div>
       <p className="sub">
-        拍照识别菜名与分量区间，确认后再记账。今日饮食预算还剩约 {Math.max(0, remaining)} kcal（估算）。
+        正餐拍照确认；包装扫条码。今日饮食预算还剩约 {Math.max(0, remaining)} kcal（估算）。
+        {hasVisionKey(settings) ? ' 已配置识图 Key。' : ' 未配置识图 Key 时使用演示识别（结构相同）。'}
       </p>
 
       {recentFoods.length > 0 && !draft && (
@@ -87,15 +108,38 @@ export function FoodScreen() {
           onClick={() => inputRef.current?.click()}
           whileTap={{ scale: 0.98 }}
         >
-          {busy ? '识别中…' : '拍照 / 选图识别'}
+          {busy ? '处理中…' : '拍照 / 选图识别'}
         </motion.button>
         <p className="hint" style={{ marginTop: 10 }}>
-          当前为结构化演示识别（中餐白名单 + 热量库）。下一步接服务端多模态模型。
+          识别后给热量区间 + 一个分量问题，确认才记账
         </p>
-        {error && (
-          <p style={{ color: 'var(--coral)', marginTop: 8, fontWeight: 600 }}>{error}</p>
-        )}
       </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <div className="eyebrow">包装食品 · 条码（Open Food Facts）</div>
+        <div className="field" style={{ marginTop: 10 }}>
+          <label>条码数字</label>
+          <input
+            inputMode="numeric"
+            placeholder="例如 6901234567890"
+            value={barcode}
+            onChange={(e) => setBarcode(e.target.value.replace(/\D/g, ''))}
+          />
+        </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-block"
+          style={{ marginTop: 10 }}
+          disabled={busy || barcode.length < 8}
+          onClick={() => void onBarcode()}
+        >
+          查询并确认
+        </button>
+      </div>
+
+      {error && (
+        <p style={{ color: 'var(--coral)', marginTop: 10, fontWeight: 600 }}>{error}</p>
+      )}
 
       <AnimatePresence>
         {draft && (
@@ -106,7 +150,12 @@ export function FoodScreen() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
           >
-            <div className="eyebrow">确认后再记账</div>
+            <div className="eyebrow">
+              确认后再记账
+              {draft.source === 'vision' && ' · 视觉模型'}
+              {draft.source === 'mock' && ' · 演示识别'}
+              {draft.source === 'barcode' && ' · 条码'}
+            </div>
             {draft.imageDataUrl && (
               <img
                 src={draft.imageDataUrl}
@@ -125,7 +174,7 @@ export function FoodScreen() {
               估算 {draft.kcalMin}–{draft.kcalMax} kcal
             </p>
             <p className="hint" style={{ marginTop: 4 }}>
-              置信度 {Math.round(draft.confidence * 100)}% · 记账将使用区间中值 {draft.kcalMid} kcal
+              置信度 {Math.round(draft.confidence * 100)}% · 记账使用中值 {draft.kcalMid} kcal
             </p>
 
             <div style={{ marginTop: 14 }}>
@@ -170,7 +219,9 @@ export function FoodScreen() {
           <p style={{ fontWeight: 700, marginTop: 8 }}>
             {saved.name} · {saved.kcal} kcal
             {saved.kcalMin != null && saved.kcalMax != null && (
-              <span className="hint">（区间 {saved.kcalMin}–{saved.kcalMax}）</span>
+              <span className="hint">
+                （区间 {saved.kcalMin}–{saved.kcalMax}）
+              </span>
             )}
           </p>
         </div>
@@ -207,7 +258,7 @@ export function FoodScreen() {
           <div className="hint">{day.foods.length} 项</div>
         </div>
         <div className="list" style={{ marginTop: 10 }}>
-          {day.foods.length === 0 && <p className="hint">还没有记录，先拍一顿或点「再吃一次」。</p>}
+          {day.foods.length === 0 && <p className="hint">还没有记录，先拍一顿或查条码。</p>}
           {day.foods.map((f) => (
             <div key={f.id} className="food-row">
               {f.imageDataUrl ? (

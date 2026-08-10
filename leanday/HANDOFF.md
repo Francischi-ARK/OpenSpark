@@ -40,13 +40,19 @@ LeanDay（日减）不是单纯热量记录器，而是：
 - 账号与云同步
 - 重写 SwiftUI / RN（保留 Web，后续 Capacitor 包装）
 
-## 下一阶段工程任务
+## M1 已落地（代码）
 
-1. 薄服务端：`POST /recognize` → 多模态模型 → 映射 `foodDb` → 同结构 `RecognitionDraft`
-2. 照片分析后默认丢弃，不长期存
-3. 用真实中餐照片测修改率
-4. 再 Capacitor iOS → 相机 / 通知 / TestFlight
-5. 最后 HealthKit 读写
+1. 可选本机 Vision API Key（OpenAI 兼容）→ `RecognitionDraft`
+2. Open Food Facts 条码
+3. 中餐库扩容；确认流 / 下一顿 / 周均衡（自愿走稳）
+4. PWA + `.github/workflows/deploy-leanday.yml` → GitHub Pages
+
+## 下一阶段（M2）
+
+1. 薄服务端托管 Key（替代本机粘贴 Key）
+2. 12 站行程 + HealthKit 步数
+3. Buddy 轻反馈 + 7 日周期奖励
+4. Capacitor / TestFlight
 
 ## 成功指标
 

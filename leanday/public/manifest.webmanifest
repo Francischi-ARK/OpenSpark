@@ -1,0 +1,19 @@
+{
+  "name": "日减 LeanDay",
+  "short_name": "日减",
+  "description": "拍一拍，算清楚今天还能吃多少，并告诉你下一顿怎么吃",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e8f3f1",
+  "theme_color": "#0f766e",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

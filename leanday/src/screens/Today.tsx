@@ -15,6 +15,8 @@ export function TodayScreen() {
     day,
     tonight,
     recentFoods,
+    settings,
+    updateSettings,
     addWater,
     addExercise,
     reeatFood,
@@ -57,7 +59,7 @@ export function TodayScreen() {
         {weekly.todayDelta > 0 ? (
           <p style={{ fontWeight: 600 }}>
             今天比计划多吃约 {Math.round(weekly.todayDelta)} kcal，本周还剩{' '}
-            {Math.max(0, Math.round(weekly.remaining))} kcal。不影响整体进度，恢复正常计划即可。
+            {Math.max(0, Math.round(weekly.remaining))} kcal。不算失败——不要靠明天大砍补偿。
           </p>
         ) : (
           <p style={{ fontWeight: 600 }}>
@@ -66,8 +68,29 @@ export function TodayScreen() {
           </p>
         )}
         <p className="hint" style={{ marginTop: 6 }}>
-          运动已记录 {burned} kcal，仅折算 {Math.round(EXERCISE_CREDIT_RATIO * 100)}%（+{exerciseCredit}）计入可吃热量，避免与 TDEE 重复计算。
+          运动已记录 {burned} kcal，仅折算 {Math.round(EXERCISE_CREDIT_RATIO * 100)}%（+
+          {exerciseCredit}）计入可吃热量。
         </p>
+        {weekly.todayDelta > 0 && (
+          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ padding: '10px 14px' }}
+              onClick={() => updateSettings({ steadyWeek: false })}
+            >
+              恢复正常计划
+            </button>
+            <button
+              type="button"
+              className={`btn ${settings.steadyWeek ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ padding: '10px 14px' }}
+              onClick={() => updateSettings({ steadyWeek: !settings.steadyWeek })}
+            >
+              {settings.steadyWeek ? '已开启：把这周走稳' : '自愿：把这周走稳'}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="panel" style={{ marginTop: 14 }}>
@@ -83,13 +106,18 @@ export function TodayScreen() {
         <div className="hint" style={{ marginTop: 8 }}>
           外卖参考：{tonight.takeoutIdeas.join('；')}
         </div>
+        {tonight.weeklyNote && (
+          <p className="hint" style={{ marginTop: 10 }}>
+            {tonight.weeklyNote}
+          </p>
+        )}
         <button
           type="button"
           className="btn btn-primary btn-block"
           style={{ marginTop: 14 }}
           onClick={() => setTab('food')}
         >
-          拍这一顿 / 快速记账
+          拍这一顿 / 条码 / 快速记账
         </button>
       </div>
 

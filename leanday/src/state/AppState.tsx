@@ -20,6 +20,7 @@ import {
   type RecognitionDraft,
   uid,
 } from '../lib/recognize'
+import { loadSettings, saveSettings, type AppSettings } from '../lib/settings'
 import {
   getOrCreateToday,
   loadDays,
@@ -73,6 +74,8 @@ interface AppContextValue {
   addWater: (ml: number) => void
   addExercise: (name: string, minutes: number, kcal: number) => void
   addWeight: (kg: number) => void
+  settings: AppSettings
+  updateSettings: (patch: Partial<AppSettings>) => void
   resetDemo: () => void
 }
 
@@ -87,6 +90,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(() => loadProfile())
   const [days, setDays] = useState<Record<string, DayLog>>(() => loadDays())
   const [weights, setWeights] = useState<WeightLog[]>(() => loadWeights())
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings())
   const [tab, setTab] = useState<Tab>('today')
 
   const day = useMemo(() => getOrCreateToday(days), [days])
@@ -97,7 +101,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const waterMl = sumWater(day.water)
   const remaining = plan ? dietRemaining(plan.calorieBudget, eaten, burned) : 0
   const proteinEaten = sumProtein(day.foods)
-  const tonight = plan ? buildTonightSuggestion(plan, remaining, proteinEaten) : null
 
   const weekly = useMemo<WeeklyStats | null>(() => {
     if (!plan) return null
@@ -111,6 +114,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       todayDelta,
     }
   }, [plan, days, eaten])
+
+  const tonight = plan
+    ? buildTonightSuggestion(
+        plan,
+        remaining,
+        proteinEaten,
+        weekly?.remaining,
+        settings.steadyWeek,
+      )
+    : null
 
   const recentFoods = useMemo(() => {
     const all = Object.values(days)
@@ -238,12 +251,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [weights, profile],
   )
 
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch }
+      saveSettings(next)
+      return next
+    })
+  }, [])
+
   const resetDemo = useCallback(() => {
     localStorage.clear()
     setOnboarded(false)
     setProfile(null)
     setDays({})
     setWeights([])
+    setSettings(loadSettings())
     setTab('today')
   }, [])
 
@@ -276,6 +298,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     addWater,
     addExercise,
     addWeight,
+    settings,
+    updateSettings,
     resetDemo,
   }
 
