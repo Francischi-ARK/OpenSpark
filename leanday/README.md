@@ -13,7 +13,8 @@
 - 饮水、体重 7 日趋势
 - HealthKit 明确后置
 
-详见 [HANDOFF.md](./HANDOFF.md)。
+- 产品评审：[PRD.md](./PRD.md)
+- 工程交接：[HANDOFF.md](./HANDOFF.md)
 
 ## 开发
 
