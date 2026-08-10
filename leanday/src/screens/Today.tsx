@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { BuddyPuppy, moodFromDay } from '../components/BuddyPuppy'
 import { ProgressRing } from '../components/ProgressRing'
 import { EXERCISE_CREDIT_RATIO } from '../lib/calories'
 import { useApp } from '../state/AppState'
@@ -27,6 +28,13 @@ export function TodayScreen() {
 
   const waterPct = Math.min(100, Math.round((waterMl / plan.waterMl) * 100))
   const over = remaining < 0
+  const buddyMood = moodFromDay({
+    remaining,
+    burned,
+    foodCount: day.foods.length,
+    waterMl,
+    waterGoal: plan.waterMl,
+  })
 
   return (
     <div className="screen">
@@ -40,11 +48,13 @@ export function TodayScreen() {
         <span className="chip">估算</span>
       </div>
 
+      <BuddyPuppy mood={buddyMood} name={`${profile.name}的旅伴`} />
+
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.45 }}
-        style={{ marginTop: 22 }}
+        style={{ marginTop: 16 }}
       >
         <ProgressRing
           value={Math.abs(remaining)}

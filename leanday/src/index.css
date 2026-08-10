@@ -364,6 +364,33 @@ p {
   box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.35);
 }
 
+.buddy-card {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 8px;
+  align-items: center;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(420px 160px at 10% 0%, rgba(94, 234, 212, 0.35), transparent 60%),
+    rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.buddy-stage {
+  display: grid;
+  place-items: center;
+}
+
+@media (max-width: 380px) {
+  .buddy-card {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+}
+
 @media (min-width: 860px) {
   body::before {
     content: '日减 LeanDay · MVP 预览';
