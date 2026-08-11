@@ -1,5 +1,5 @@
 import { CHINESE_FOOD_DB, findFoodByName, macrosForGrams, type FoodDbEntry } from './foodDb'
-import { hasVisionKey } from './settings'
+import { hasRecognizer, hasVisionKey, loadSettings } from './settings'
 import type { FoodItem } from './types'
 
 export interface RecognizedFoodLine {
@@ -118,16 +118,26 @@ async function mockRecognize(imageDataUrl: string): Promise<RecognitionDraft> {
 }
 
 /**
- * Prefer vision API when user configured a key; otherwise structured mock
- * that still uses the food DB + confirm contract.
+ * Recognition priority: recognize worker (server-side key) → local key →
+ * structured mock that still uses the food DB + confirm contract.
  */
 export async function recognizeFoodFromImage(imageDataUrl: string): Promise<RecognitionDraft> {
-  if (hasVisionKey()) {
-    const { recognizeWithVisionApi } = await import('./visionApi')
-    const draft = await recognizeWithVisionApi(imageDataUrl)
-    if (draft) {
-      draft.source = 'vision'
-      return draft
+  if (hasRecognizer()) {
+    const settings = loadSettings()
+    const vision = await import('./visionApi')
+    if (settings.recognizerUrl.trim()) {
+      const draft = await vision.recognizeViaServer(imageDataUrl)
+      if (draft) {
+        draft.source = 'vision'
+        return draft
+      }
+    }
+    if (hasVisionKey(settings)) {
+      const draft = await vision.recognizeWithVisionApi(imageDataUrl)
+      if (draft) {
+        draft.source = 'vision'
+        return draft
+      }
     }
   }
   return mockRecognize(imageDataUrl)

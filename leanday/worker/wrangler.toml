@@ -1,0 +1,9 @@
+name = "leanday-recognize"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+
+# Optional plain vars (set secrets with: wrangler secret put OPENAI_API_KEY)
+[vars]
+# OPENAI_BASE_URL = "https://api.openai.com/v1"
+# MODEL = "gpt-4o-mini"
+# ALLOWED_ORIGIN = "https://francischi-ark.github.io"

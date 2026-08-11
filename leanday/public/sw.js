@@ -1,5 +1,8 @@
-/* Minimal offline shell for PWA installability */
-const CACHE = 'leanday-m1-v1'
+/* Offline shell for PWA installability.
+ * HTML navigations are network-first so new deploys show up immediately;
+ * hashed build assets are cache-first.
+ */
+const CACHE = 'leanday-m2-v1'
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './favicon.svg']
 
 self.addEventListener('install', (event) => {
@@ -15,18 +18,30 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET') return
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const fetched = fetch(request)
+
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
         .then((res) => {
           const copy = res.clone()
-          if (res.ok && request.url.startsWith(self.location.origin)) {
-            caches.open(CACHE).then((cache) => cache.put(request, copy))
-          }
+          caches.open(CACHE).then((cache) => cache.put(request, copy))
           return res
         })
-        .catch(() => cached)
-      return cached || fetched
+        .catch(() => caches.match(request).then((c) => c || caches.match('./index.html'))),
+    )
+    return
+  }
+
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      if (cached) return cached
+      return fetch(request).then((res) => {
+        if (res.ok && request.url.startsWith(self.location.origin)) {
+          const copy = res.clone()
+          caches.open(CACHE).then((cache) => cache.put(request, copy))
+        }
+        return res
+      })
     }),
   )
 })

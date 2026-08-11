@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useRef, useState } from 'react'
 import { draftFromBarcode, fetchOpenFoodFacts } from '../lib/openFoodFacts'
 import { applyClarifyingOption, type RecognitionDraft } from '../lib/recognize'
-import { hasVisionKey } from '../lib/settings'
+import { hasRecognizer } from '../lib/settings'
 import type { FoodItem } from '../lib/types'
 import { useApp } from '../state/AppState'
 
@@ -63,7 +63,7 @@ export function FoodScreen() {
       <div className="brand-mark">饮食记录</div>
       <p className="sub">
         正餐拍照确认；包装扫条码。今日饮食预算还剩约 {Math.max(0, remaining)} kcal（估算）。
-        {hasVisionKey(settings) ? ' 已配置识图 Key。' : ' 未配置识图 Key 时使用演示识别（结构相同）。'}
+        {hasRecognizer(settings) ? ' 识图已接真实模型。' : ' 未配置识图时使用演示识别（结构相同）。'}
       </p>
 
       {recentFoods.length > 0 && !draft && (

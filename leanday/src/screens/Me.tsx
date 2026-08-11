@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { WeightTrend } from '../components/WeightTrend'
 import { CHINESE_FOOD_DB } from '../lib/foodDb'
-import { hasVisionKey } from '../lib/settings'
+import { hasRecognizer } from '../lib/settings'
 import { useApp } from '../state/AppState'
 
 export function MeScreen() {
@@ -18,6 +18,7 @@ export function MeScreen() {
     updateSettings,
   } = useApp()
   const [kg, setKg] = useState(String(profile?.weightKg ?? ''))
+  const [recognizerUrl, setRecognizerUrl] = useState(settings.recognizerUrl)
   const [apiKey, setApiKey] = useState(settings.visionApiKey)
   const [baseUrl, setBaseUrl] = useState(settings.visionBaseUrl)
   const [model, setModel] = useState(settings.visionModel)
@@ -69,35 +70,50 @@ export function MeScreen() {
       </div>
 
       <div className="panel" style={{ marginTop: 14 }}>
-        <div className="eyebrow">识图 API（可选）</div>
+        <div className="eyebrow">识图 API</div>
         <p className="hint" style={{ marginTop: 8 }}>
-          填写 OpenAI 兼容 Key 后，拍照走真实多模态识别；Key 只存在本机。未填写则用演示识别（仍走确认流 +{' '}
+          推荐填「服务端地址」（部署 `leanday/worker`，Key 留在服务器）。两者都不填则用演示识别（仍走确认流 +{' '}
           {CHINESE_FOOD_DB.length} 道中餐库）。
         </p>
         <div className="field" style={{ marginTop: 10 }}>
-          <label>API Key</label>
+          <label>服务端地址（推荐）</label>
           <input
-            type="password"
-            value={apiKey}
-            placeholder="sk-..."
-            onChange={(e) => setApiKey(e.target.value)}
+            value={recognizerUrl}
+            placeholder="https://leanday-recognize.xxx.workers.dev"
+            onChange={(e) => setRecognizerUrl(e.target.value)}
             autoComplete="off"
           />
         </div>
-        <div className="field" style={{ marginTop: 10 }}>
-          <label>Base URL</label>
-          <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
-        </div>
-        <div className="field" style={{ marginTop: 10 }}>
-          <label>Model</label>
-          <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="gpt-4o-mini" />
-        </div>
+        <details style={{ marginTop: 10 }}>
+          <summary className="hint" style={{ cursor: 'pointer' }}>
+            或：本机直连 Key（仅个人使用）
+          </summary>
+          <div className="field" style={{ marginTop: 10 }}>
+            <label>API Key</label>
+            <input
+              type="password"
+              value={apiKey}
+              placeholder="sk-..."
+              onChange={(e) => setApiKey(e.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <div className="field" style={{ marginTop: 10 }}>
+            <label>Base URL</label>
+            <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+          </div>
+          <div className="field" style={{ marginTop: 10 }}>
+            <label>Model</label>
+            <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="gpt-4o-mini" />
+          </div>
+        </details>
         <button
           type="button"
           className="btn btn-primary btn-block"
           style={{ marginTop: 12 }}
           onClick={() =>
             updateSettings({
+              recognizerUrl: recognizerUrl.trim(),
               visionApiKey: apiKey.trim(),
               visionBaseUrl: baseUrl.trim() || 'https://api.openai.com/v1',
               visionModel: model.trim() || 'gpt-4o-mini',
@@ -107,7 +123,12 @@ export function MeScreen() {
           保存识图设置
         </button>
         <p className="hint" style={{ marginTop: 8 }}>
-          当前：{hasVisionKey({ ...settings, visionApiKey: apiKey }) || hasVisionKey(settings) ? '已配置' : '未配置'}
+          当前：
+          {hasRecognizer({ ...settings, recognizerUrl, visionApiKey: apiKey })
+            ? recognizerUrl.trim()
+              ? '已配置（服务端）'
+              : '已配置（本机 Key）'
+            : '未配置（演示识别）'}
         </p>
       </div>
 

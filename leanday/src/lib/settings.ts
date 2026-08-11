@@ -1,7 +1,9 @@
 const KEY = 'leanday.settings'
 
 export interface AppSettings {
-  /** OpenAI-compatible API key for vision recognition (stored locally). */
+  /** Preferred: LeanDay recognize worker URL (key stays server-side). */
+  recognizerUrl: string
+  /** Fallback: OpenAI-compatible API key for vision recognition (stored locally). */
   visionApiKey: string
   /** Default OpenAI; can be OpenRouter etc. */
   visionBaseUrl: string
@@ -11,6 +13,7 @@ export interface AppSettings {
 }
 
 const DEFAULTS: AppSettings = {
+  recognizerUrl: '',
   visionApiKey: '',
   visionBaseUrl: 'https://api.openai.com/v1',
   visionModel: 'gpt-4o-mini',
@@ -33,4 +36,8 @@ export function saveSettings(settings: AppSettings) {
 
 export function hasVisionKey(settings = loadSettings()): boolean {
   return Boolean(settings.visionApiKey.trim())
+}
+
+export function hasRecognizer(settings = loadSettings()): boolean {
+  return Boolean(settings.recognizerUrl.trim()) || hasVisionKey(settings)
 }
