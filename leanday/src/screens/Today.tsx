@@ -1,6 +1,6 @@
-import { motion } from 'framer-motion'
-import { BuddyPuppy, moodFromDay } from '../components/BuddyPuppy'
-import { ProgressRing } from '../components/ProgressRing'
+import { AnimatePresence, motion } from 'framer-motion'
+import { moodFromDay } from '../components/BuddyPuppy'
+import { JourneyScene } from '../components/JourneyScene'
 import { EXERCISE_CREDIT_RATIO } from '../lib/calories'
 import { useApp } from '../state/AppState'
 
@@ -15,19 +15,24 @@ export function TodayScreen() {
     weekly,
     day,
     tonight,
-    recentFoods,
+    proteinEaten,
     settings,
     updateSettings,
     addWater,
-    addExercise,
-    reeatFood,
     setTab,
+    health,
+    healthKitAvailable,
+    syncWatch,
+    journey,
+    newlyUnlocked,
+    dismissUnlocked,
   } = useApp()
 
   if (!profile || !plan || !weekly || !tonight) return null
 
   const waterPct = Math.min(100, Math.round((waterMl / plan.waterMl) * 100))
   const over = remaining < 0
+  const proteinLeft = Math.max(0, plan.proteinG - proteinEaten)
   const buddyMood = moodFromDay({
     remaining,
     burned,
@@ -37,77 +42,102 @@ export function TodayScreen() {
   })
 
   return (
-    <div className="screen">
+    <div className="screen today-journey">
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <div>
           <div className="brand-mark">日减</div>
-          <p className="sub" style={{ marginTop: 6 }}>
-            你好，{profile.name} · 帮你决定下一顿
+          <p className="sub" style={{ marginTop: 4 }}>
+            {profile.name} 和旅伴 · 海岸线 第一季
           </p>
         </div>
         <span className="chip">估算</span>
       </div>
 
-      <BuddyPuppy mood={buddyMood} name={`${profile.name}的旅伴`} />
+      <JourneyScene view={journey} mood={buddyMood} buddyName={`${profile.name}的旅伴`} />
 
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.45 }}
-        style={{ marginTop: 16 }}
-      >
-        <ProgressRing
-          value={Math.abs(remaining)}
-          max={plan.calorieBudget}
-          label={over ? '今日已超出' : '饮食预算还剩'}
-          sublabel={`固定预算 ${plan.calorieBudget} kcal · 估算`}
-          accent={over ? '#c2784a' : '#0f766e'}
-        />
-      </motion.div>
+      <AnimatePresence>
+        {newlyUnlocked.length > 0 && (
+          <motion.div
+            className="unlock-card"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+          >
+            <div className="eyebrow" style={{ color: 'rgba(255,247,236,0.8)' }}>
+              新站点解锁
+            </div>
+            {newlyUnlocked.map((st) => (
+              <div key={st.id} style={{ marginTop: 8 }}>
+                <strong>{st.name}</strong>
+                <p style={{ marginTop: 4, opacity: 0.9 }}>「{st.narration}」</p>
+                {st.mealHint && <p className="hint" style={{ color: 'rgba(255,247,236,0.75)', marginTop: 4 }}>{st.mealHint}</p>}
+              </div>
+            ))}
+            <button type="button" className="btn btn-ghost" style={{ marginTop: 12, color: '#fff7ec', borderColor: 'rgba(255,247,236,0.4)' }} onClick={dismissUnlocked}>
+              继续赶路
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      <div className="panel" style={{ marginTop: 8, boxShadow: 'none' }}>
-        {weekly.todayDelta > 0 ? (
-          <p style={{ fontWeight: 600 }}>
-            今天比计划多吃约 {Math.round(weekly.todayDelta)} kcal，本周还剩{' '}
-            {Math.max(0, Math.round(weekly.remaining))} kcal。不算失败——不要靠明天大砍补偿。
-          </p>
-        ) : (
-          <p style={{ fontWeight: 600 }}>
-            本周预算还剩 {Math.max(0, Math.round(weekly.remaining))} kcal（共 {weekly.budget}）。
-            用周视角看，比每天审判自己更稳。
-          </p>
-        )}
-        <p className="hint" style={{ marginTop: 6 }}>
-          运动已记录 {burned} kcal，仅折算 {Math.round(EXERCISE_CREDIT_RATIO * 100)}%（+
-          {exerciseCredit}）计入可吃热量。
-        </p>
-        {weekly.todayDelta > 0 && (
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              style={{ padding: '10px 14px' }}
-              onClick={() => updateSettings({ steadyWeek: false })}
-            >
-              恢复正常计划
-            </button>
-            <button
-              type="button"
-              className={`btn ${settings.steadyWeek ? 'btn-primary' : 'btn-ghost'}`}
-              style={{ padding: '10px 14px' }}
-              onClick={() => updateSettings({ steadyWeek: !settings.steadyWeek })}
-            >
-              {settings.steadyWeek ? '已开启：把这周走稳' : '自愿：把这周走稳'}
-            </button>
-          </div>
-        )}
+      {/* status pills */}
+      <div className="pill-row">
+        <div className={`stat-pill ${over ? 'warn' : ''}`}>
+          <span className="stat-pill-num">{over ? `超 ${Math.abs(remaining)}` : remaining}</span>
+          <span className="stat-pill-label">{over ? 'kcal 已超' : 'kcal 可吃'}</span>
+        </div>
+        <div className="stat-pill">
+          <span className="stat-pill-num">{waterPct}%</span>
+          <span className="stat-pill-label">饮水</span>
+        </div>
+        <div className="stat-pill">
+          <span className="stat-pill-num">{Math.round(proteinLeft)}g</span>
+          <span className="stat-pill-label">蛋白缺口</span>
+        </div>
       </div>
 
-      <div className="panel" style={{ marginTop: 14 }}>
-        <div className="eyebrow">今晚还能怎么吃</div>
-        <h2 style={{ marginTop: 8, fontSize: '1.2rem' }}>{tonight.title}</h2>
+      {/* Apple Watch / Health data */}
+      <div className="panel watch-panel">
+        <div className="row">
+          <div>
+            <div className="eyebrow">运动 · 来自 Apple 健康 / Watch</div>
+            <p className="hint" style={{ marginTop: 4 }}>
+              {healthKitAvailable
+                ? 'HealthKit 已连接'
+                : health.syncedAt
+                  ? `上次同步 ${new Date(health.syncedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} · Web 预览为模拟数据`
+                  : 'Web 版无法直接读取；iOS 版将自动同步。先用模拟数据预览'}
+            </p>
+          </div>
+        </div>
+        <div className="watch-grid">
+          <div>
+            <div className="stat-pill-num">{health.steps.toLocaleString()}</div>
+            <div className="stat-pill-label">步数</div>
+          </div>
+          <div>
+            <div className="stat-pill-num">{health.activeKcal}</div>
+            <div className="stat-pill-label">活动 kcal</div>
+          </div>
+          <div>
+            <div className="stat-pill-num">{health.workoutMinutes}</div>
+            <div className="stat-pill-label">锻炼分钟</div>
+          </div>
+        </div>
+        <button type="button" className="btn btn-primary btn-block" style={{ marginTop: 12 }} onClick={syncWatch}>
+          {health.syncedAt ? '再次同步 Watch 数据' : '同步 Watch 数据（预览）'}
+        </button>
+        <p className="hint" style={{ marginTop: 8 }}>
+          活动消耗 {burned} kcal，按 {Math.round(EXERCISE_CREDIT_RATIO * 100)}% 折算 +{exerciseCredit} kcal 进「可吃」；步数推进旅途。
+        </p>
+      </div>
+
+      {/* next meal */}
+      <div className="panel">
+        <div className="eyebrow">下一顿怎么吃</div>
+        <h2 style={{ marginTop: 8, fontSize: '1.15rem' }}>{tonight.title}</h2>
         <ul style={{ margin: '10px 0 0', paddingLeft: 18, color: 'var(--ink-soft)' }}>
-          {tonight.dinnerIdeas.map((t) => (
+          {tonight.dinnerIdeas.slice(0, 3).map((t) => (
             <li key={t} style={{ marginBottom: 6 }}>
               {t}
             </li>
@@ -116,52 +146,34 @@ export function TodayScreen() {
         <div className="hint" style={{ marginTop: 8 }}>
           外卖参考：{tonight.takeoutIdeas.join('；')}
         </div>
-        {tonight.weeklyNote && (
-          <p className="hint" style={{ marginTop: 10 }}>
-            {tonight.weeklyNote}
+        {weekly.todayDelta > 0 && (
+          <p className="hint" style={{ marginTop: 8 }}>
+            今天多吃约 {Math.round(weekly.todayDelta)} kcal，本周还剩 {Math.max(0, Math.round(weekly.remaining))} kcal——不算失败，也别明天大砍。
           </p>
         )}
-        <button
-          type="button"
-          className="btn btn-primary btn-block"
-          style={{ marginTop: 14 }}
-          onClick={() => setTab('food')}
-        >
-          拍这一顿 / 条码 / 快速记账
-        </button>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={() => setTab('food')}>
+            拍这一顿 / 条码
+          </button>
+          {weekly.todayDelta > 0 && (
+            <button
+              type="button"
+              className={`btn btn-ghost`}
+              onClick={() => updateSettings({ steadyWeek: !settings.steadyWeek })}
+            >
+              {settings.steadyWeek ? '走稳中' : '把这周走稳'}
+            </button>
+          )}
+        </div>
       </div>
 
-      {recentFoods.length > 0 && (
-        <div className="panel" style={{ marginTop: 14 }}>
-          <div className="row">
-            <div className="eyebrow">最近吃过 · 再吃一次</div>
-            <button type="button" className="hint" onClick={() => setTab('food')}>
-              更多
-            </button>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-            {recentFoods.slice(0, 4).map((f) => (
-              <button key={f.id} type="button" className="option-chip" onClick={() => reeatFood(f)}>
-                {f.name}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="panel" style={{ marginTop: 14 }}>
+      {/* water */}
+      <div className="panel">
         <div className="row">
-          <div>
-            <div className="eyebrow">饮水</div>
-            <div className="stat-num" style={{ fontSize: '1.35rem' }}>
-              {waterMl}
-              <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--muted)' }}>
-                {' '}
-                / {plan.waterMl} ml
-              </span>
-            </div>
+          <div className="eyebrow">饮水</div>
+          <div className="hint">
+            {waterMl} / {plan.waterMl} ml
           </div>
-          <div className="hint">{waterPct}%</div>
         </div>
         <div className="progress-track" style={{ marginTop: 10 }}>
           <motion.div
@@ -180,25 +192,9 @@ export function TodayScreen() {
         </div>
       </div>
 
-      <div className="panel" style={{ marginTop: 14 }}>
-        <div className="eyebrow">运动（展示为主）</div>
-        <p style={{ marginTop: 6, fontWeight: 600 }}>建议快走约 {plan.suggestedWalkMin} 分钟</p>
-        <p className="hint" style={{ marginTop: 4 }}>
-          运动先记录与展示；额外消耗只部分折算进饮食预算。
-        </p>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          style={{ padding: '10px 14px', marginTop: 10 }}
-          onClick={() => addExercise('快走', plan.suggestedWalkMin, plan.suggestedWalkMin * 5)}
-        >
-          记一次快走
-        </button>
-      </div>
-
       {day.foods.length > 0 && (
         <div style={{ marginTop: 18 }}>
-          <div className="eyebrow">今日饮食</div>
+          <div className="eyebrow">今日已记</div>
           <div className="list" style={{ marginTop: 10 }}>
             {day.foods.slice(-3).map((f) => (
               <div key={f.id} className="food-row">
@@ -209,12 +205,7 @@ export function TodayScreen() {
                 )}
                 <div>
                   <div style={{ fontWeight: 700 }}>{f.name}</div>
-                  <div className="hint">
-                    {f.portion}
-                    {f.kcalMin != null && f.kcalMax != null
-                      ? ` · ${f.kcalMin}–${f.kcalMax}`
-                      : ''}
-                  </div>
+                  <div className="hint">{f.portion}</div>
                 </div>
                 <div style={{ fontWeight: 800 }}>{f.kcal}</div>
               </div>

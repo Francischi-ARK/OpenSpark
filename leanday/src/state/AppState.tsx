@@ -13,6 +13,22 @@ import {
   type UserProfile,
 } from '../lib/calories'
 import {
+  emptyHealth,
+  isHealthKitAvailable,
+  loadHealth,
+  saveHealth,
+  simulateWatchDay,
+  type TodayHealth,
+} from '../lib/health'
+import {
+  applyDailyKm,
+  journeyView,
+  storyKmFrom,
+  type JourneyStation,
+  type JourneyView,
+} from '../lib/journey'
+import { loadJourney, saveJourney } from '../lib/journeyStorage'
+import {
   cloneFood,
   confirmDraftToFood,
   createManualFood,
@@ -76,6 +92,12 @@ interface AppContextValue {
   addWeight: (kg: number) => void
   settings: AppSettings
   updateSettings: (patch: Partial<AppSettings>) => void
+  health: TodayHealth
+  healthKitAvailable: boolean
+  syncWatch: () => void
+  journey: JourneyView
+  newlyUnlocked: JourneyStation[]
+  dismissUnlocked: () => void
   resetDemo: () => void
 }
 
@@ -94,9 +116,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [tab, setTab] = useState<Tab>('today')
 
   const day = useMemo(() => getOrCreateToday(days), [days])
+  const [health, setHealth] = useState<TodayHealth>(() => loadHealth(getOrCreateToday(loadDays()).date))
+  const [journeyProgress, setJourneyProgress] = useState(() => loadJourney())
+  const [newlyUnlocked, setNewlyUnlocked] = useState<JourneyStation[]>([])
   const plan = useMemo(() => (profile ? buildPlan(profile) : null), [profile])
   const eaten = sumFoodKcal(day.foods)
-  const burned = sumExerciseKcal(day.exercises)
+  const manualBurned = sumExerciseKcal(day.exercises)
+  // Watch/Health data is the primary exercise source; manual logs are fallback only.
+  const burned = health.source !== 'none' ? health.activeKcal : manualBurned
   const exerciseCredit = Math.round(burned * EXERCISE_CREDIT_RATIO)
   const waterMl = sumWater(day.water)
   const remaining = plan ? dietRemaining(plan.calorieBudget, eaten, burned) : 0
@@ -259,6 +286,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const heavyOver = plan ? eaten > plan.calorieBudget + 300 : false
+
+  const syncWatch = useCallback(() => {
+    // In the iOS shell this becomes a HealthKit read; on web it simulates a Watch day.
+    const next = simulateWatchDay(health)
+    setHealth(next)
+    saveHealth(day.date, next)
+    const km = storyKmFrom(next.steps, next.workoutMinutes)
+    setJourneyProgress((prev) => {
+      const { next: progressed, newlyUnlocked: fresh } = applyDailyKm(prev, day.date, km, heavyOver)
+      saveJourney(progressed)
+      if (fresh.length > 0) setNewlyUnlocked(fresh)
+      return progressed
+    })
+  }, [health, day.date, heavyOver])
+
+  const journey = useMemo(() => journeyView(journeyProgress), [journeyProgress])
+
+  const dismissUnlocked = useCallback(() => setNewlyUnlocked([]), [])
+
   const resetDemo = useCallback(() => {
     localStorage.clear()
     setOnboarded(false)
@@ -266,6 +313,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDays({})
     setWeights([])
     setSettings(loadSettings())
+    setHealth(emptyHealth())
+    setJourneyProgress(loadJourney())
+    setNewlyUnlocked([])
     setTab('today')
   }, [])
 
@@ -300,6 +350,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     addWeight,
     settings,
     updateSettings,
+    health,
+    healthKitAvailable: isHealthKitAvailable(),
+    syncWatch,
+    journey,
+    newlyUnlocked,
+    dismissUnlocked,
     resetDemo,
   }
 
