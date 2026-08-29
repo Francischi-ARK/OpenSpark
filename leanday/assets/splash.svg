@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2732" height="2732" viewBox="0 0 2732 2732">
+  <rect width="2732" height="2732" fill="#e8f3f1"/>
+  <circle cx="2250" cy="420" r="620" fill="#c9e8ff" opacity=".65"/>
+  <circle cx="410" cy="2300" r="720" fill="#b8efe4" opacity=".7"/>
+  <g transform="translate(866 760)">
+    <rect width="1000" height="1000" rx="250" fill="#0f766e"/>
+    <path d="M230 610c125-280 330-360 550-360-31 203-156 422-391 516-78-31-141-94-159-156z" fill="#5eead4"/>
+    <path d="M375 672c78-125 172-219 328-328" fill="none" stroke="#dff5ef" stroke-width="47" stroke-linecap="round"/>
+    <circle cx="688" cy="297" r="63" fill="#dff5ef"/>
+  </g>
+  <text x="1366" y="1980" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="152" font-weight="700" fill="#142a26">日减 LeanDay</text>
+  <text x="1366" y="2110" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="62" fill="#3d524c">拍一拍，决定下一顿</text>
+</svg>

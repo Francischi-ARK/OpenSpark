@@ -25,6 +25,7 @@ export interface DayPlan {
   weeksToGoal: number
   /** Absolute intake floor used as product guardrail. */
   intakeFloor: number
+  budgetAdjustmentKcal: number
   warnings: string[]
 }
 
@@ -104,14 +105,17 @@ export function validateProfile(profile: UserProfile): ProfileValidation {
 }
 
 /** ~7700 kcal ≈ 1 kg fat */
-export function buildPlan(profile: UserProfile): DayPlan {
+export function buildPlan(profile: UserProfile, requestedAdjustmentKcal = 0): DayPlan {
   const bmr = calcBmr(profile)
   const tdee = calcTdee(profile)
   const weeklyLoss = Math.min(Math.max(profile.weeklyLossKg, 0.25), 1)
   const dailyDeficit = Math.round((weeklyLoss * 7700) / 7)
   const intakeFloor = intakeFloorFor(profile.sex)
   const rawBudget = tdee - dailyDeficit
-  const calorieBudget = Math.max(rawBudget, intakeFloor)
+  const baseBudget = Math.max(rawBudget, intakeFloor)
+  const normalizedAdjustment = Math.min(300, Math.max(-300, Math.round(requestedAdjustmentKcal / 50) * 50))
+  const calorieBudget = Math.min(tdee, Math.max(intakeFloor, baseBudget + normalizedAdjustment))
+  const budgetAdjustmentKcal = calorieBudget - baseBudget
   const actualDeficit = Math.max(0, tdee - calorieBudget)
   const proteinG = Math.round(profile.weightKg * 1.6)
   const waterMl = Math.round(profile.weightKg * 35)
@@ -134,6 +138,7 @@ export function buildPlan(profile: UserProfile): DayPlan {
     suggestedWalkMin,
     weeksToGoal,
     intakeFloor,
+    budgetAdjustmentKcal,
     warnings,
   }
 }

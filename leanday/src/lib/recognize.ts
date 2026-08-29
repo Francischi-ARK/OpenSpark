@@ -34,6 +34,31 @@ export interface RecognitionDraft {
   selectedOptionId: string
   portionNote: string
   isEstimate: true
+  source: 'openai' | 'demo'
+  model?: string
+  wasEdited: boolean
+  recognitionMs: number
+}
+
+interface RecognitionApiResult {
+  items: { name: string; estimatedGrams: number; confidence: number }[]
+  source: 'openai'
+  model: string
+}
+
+export class RecognitionRequestError extends Error {
+  readonly code: string
+  readonly status: number
+
+  constructor(
+    message: string,
+    code: string,
+    status = 0,
+  ) {
+    super(message)
+    this.code = code
+    this.status = status
+  }
 }
 
 export function uid(): string {
@@ -64,7 +89,7 @@ function lineFromEntry(
  * Demo recognizer that returns the production contract.
  * Later: call thin server → multimodal model → map names onto foodDb.
  */
-export async function recognizeFoodFromImage(imageDataUrl: string): Promise<RecognitionDraft> {
+async function demoRecognition(imageDataUrl: string): Promise<RecognitionDraft> {
   await new Promise((r) => setTimeout(r, 800 + Math.random() * 500))
 
   const templates: { mains: string[]; sides?: string[] }[] = [
@@ -90,7 +115,120 @@ export async function recognizeFoodFromImage(imageDataUrl: string): Promise<Reco
   const question = primary.typicalQuestion
   const defaultOption = question.options[1] ?? question.options[0]
 
-  return buildDraft(lines, question, defaultOption.id, imageDataUrl)
+  return buildDraft(lines, question, defaultOption.id, imageDataUrl, 'demo')
+}
+
+function apiUrl(): string {
+  const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+  if (window.location.protocol === 'capacitor:' && !base) {
+    throw new RecognitionRequestError(
+      'iOS 构建尚未配置线上识别服务地址。',
+      'api_base_url_missing',
+    )
+  }
+  if (base && !import.meta.env.DEV && !base.startsWith('https://')) {
+    throw new RecognitionRequestError('识别服务必须使用 HTTPS。', 'insecure_api_url')
+  }
+  return `${base}/api/recognize`
+}
+
+export interface RecognitionServiceHealth {
+  ok: boolean
+  configured: boolean
+}
+
+export async function checkRecognitionService(): Promise<RecognitionServiceHealth> {
+  const recognizeUrl = apiUrl()
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), 5_000)
+  try {
+    const response = await fetch(recognizeUrl.replace(/\/recognize$/, '/health'), {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+    if (!response.ok) return { ok: false, configured: false }
+    const body = (await response.json()) as { ok?: boolean; recognitionConfigured?: boolean }
+    return { ok: body.ok === true, configured: body.recognitionConfigured === true }
+  } catch {
+    return { ok: false, configured: false }
+  } finally {
+    window.clearTimeout(timeout)
+  }
+}
+
+async function requestRecognition(imageDataUrl: string): Promise<RecognitionApiResult> {
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), 25_000)
+  let response: Response
+  try {
+    response = await fetch(apiUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        imageDataUrl,
+        knownFoods: CHINESE_FOOD_DB.map((food) => food.name),
+      }),
+    })
+  } catch (error) {
+    if (error instanceof RecognitionRequestError) throw error
+    if (controller.signal.aborted) {
+      throw new RecognitionRequestError('识别超过 25 秒，请直接重试这张照片。', 'request_timeout')
+    }
+    throw new RecognitionRequestError('无法连接识别服务，请检查网络后重试。', 'network_error')
+  } finally {
+    window.clearTimeout(timeout)
+  }
+  const body = (await response.json().catch(() => null)) as
+    | RecognitionApiResult
+    | { error?: { code?: string; message?: string } }
+    | null
+  if (!response.ok || !body || !('items' in body)) {
+    const apiError = body && 'error' in body ? body.error : undefined
+    throw new RecognitionRequestError(
+      apiError?.message || '识别失败。',
+      apiError?.code || 'recognition_failed',
+      response.status,
+    )
+  }
+  return body
+}
+
+/** Uses the real service when configured; development can visibly fall back to demo data. */
+export async function recognizeFoodFromImage(imageDataUrl: string): Promise<RecognitionDraft> {
+  const startedAt = performance.now()
+  try {
+    const result = await requestRecognition(imageDataUrl)
+    const lines = result.items.flatMap((item) => {
+      const entry = findFoodByName(item.name)
+      if (!entry) return []
+      const grams = Math.max(10, Math.min(1500, Math.round(item.estimatedGrams)))
+      return [lineFromEntry(entry, grams, grams, item.confidence, macrosForGrams(entry, grams))]
+    })
+    if (lines.length === 0) throw new Error('照片里没有识别出白名单中的食物。')
+
+    // Ask about the item with the largest calorie uncertainty first.
+    lines.sort((a, b) => b.kcalMax - b.kcalMin - (a.kcalMax - a.kcalMin))
+    const primary = CHINESE_FOOD_DB.find((food) => food.id === lines[0].dbId)!
+    const defaultOption = primary.typicalQuestion.options.find((option) => option.portionScale === 1)
+      ?? primary.typicalQuestion.options[0]
+    const draft = buildDraft(
+      lines,
+      primary.typicalQuestion,
+      defaultOption.id,
+      imageDataUrl,
+      'openai',
+      result.model,
+    )
+    return { ...draft, recognitionMs: Math.round(performance.now() - startedAt) }
+  } catch (error) {
+    const allowDemo = import.meta.env.DEV && import.meta.env.VITE_ALLOW_DEMO_RECOGNITION !== 'false'
+    const isUnconfigured =
+      error instanceof RecognitionRequestError && error.code === 'recognition_not_configured'
+    if (!allowDemo || !isUnconfigured) throw error
+    const draft = await demoRecognition(imageDataUrl)
+    return { ...draft, recognitionMs: Math.round(performance.now() - startedAt) }
+  }
 }
 
 export function buildDraft(
@@ -98,6 +236,8 @@ export function buildDraft(
   question: ClarifyingQuestion,
   selectedOptionId: string,
   imageDataUrl?: string,
+  source: RecognitionDraft['source'] = 'demo',
+  model?: string,
 ): RecognitionDraft {
   const option = question.options.find((o) => o.id === selectedOptionId) ?? question.options[0]
   const scaled = lines.map((line, index) => {
@@ -127,11 +267,70 @@ export function buildDraft(
     selectedOptionId: option.id,
     portionNote: option.label,
     isEstimate: true,
+    source,
+    model,
+    wasEdited: false,
+    recognitionMs: 0,
   }
 }
 
 export function applyClarifyingOption(draft: RecognitionDraft, optionId: string): RecognitionDraft {
-  return buildDraft(draft.lines, draft.question, optionId, draft.imageDataUrl)
+  const next = buildDraft(
+    draft.lines,
+    draft.question,
+    optionId,
+    draft.imageDataUrl,
+    draft.source,
+    draft.model,
+  )
+  return {
+    ...next,
+    id: draft.id,
+    recognitionMs: draft.recognitionMs,
+    wasEdited: draft.wasEdited || optionId !== draft.selectedOptionId,
+  }
+}
+
+export function updateDraftLine(
+  draft: RecognitionDraft,
+  index: number,
+  update: { dbId?: string; estimatedGrams?: number },
+): RecognitionDraft {
+  const changedPrimary = index === 0 && update.dbId && update.dbId !== draft.lines[0]?.dbId
+  const primaryEntry = changedPrimary
+    ? CHINESE_FOOD_DB.find((food) => food.id === update.dbId)
+    : undefined
+  const question = primaryEntry?.typicalQuestion ?? draft.question
+  const selectedOptionId = primaryEntry
+    ? question.options.find((x) => x.portionScale === 1)?.id ?? question.options[0].id
+    : draft.selectedOptionId
+  const option = question.options.find((x) => x.id === selectedOptionId)
+  const lines = draft.lines.map((line, lineIndex) => {
+    if (lineIndex !== index) return line
+    const entry = CHINESE_FOOD_DB.find((food) => food.id === (update.dbId ?? line.dbId))
+    if (!entry) return line
+    const estimatedGrams = Math.max(
+      10,
+      Math.min(1500, Math.round(update.estimatedGrams ?? line.estimatedGrams)),
+    )
+    const scale = lineIndex === 0 ? option?.portionScale ?? 1 : 1
+    return lineFromEntry(
+      entry,
+      Math.round(estimatedGrams / scale),
+      estimatedGrams,
+      line.confidence,
+      macrosForGrams(entry, estimatedGrams),
+    )
+  })
+  const next = buildDraft(
+    lines,
+    question,
+    selectedOptionId,
+    draft.imageDataUrl,
+    draft.source,
+    draft.model,
+  )
+  return { ...next, id: draft.id, recognitionMs: draft.recognitionMs, wasEdited: true }
 }
 
 export function confirmDraftToFood(draft: RecognitionDraft): FoodItem {
@@ -158,9 +357,15 @@ export function confirmDraftToFood(draft: RecognitionDraft): FoodItem {
     fatG: Math.round(fat),
     portion: `${draft.portionNote} · 估算`,
     confidence: draft.confidence,
-    imageDataUrl: draft.imageDataUrl,
+    // localStorage cannot safely hold full camera photos; retain only already-small thumbnails.
+    imageDataUrl:
+      draft.imageDataUrl && draft.imageDataUrl.length <= 200_000 ? draft.imageDataUrl : undefined,
     loggedAt: new Date().toISOString(),
     isEstimate: true,
+    recognitionSource: draft.source,
+    recognitionModel: draft.model,
+    wasCorrected: draft.wasEdited,
+    recognitionMs: draft.recognitionMs,
   }
 }
 
@@ -182,6 +387,7 @@ export function createManualFood(partial: {
     confidence: 1,
     loggedAt: new Date().toISOString(),
     isEstimate: false,
+    recognitionSource: 'manual',
   }
 }
 

@@ -1,7 +1,10 @@
 import { motion } from 'framer-motion'
+import { useState } from 'react'
 import { ProgressRing } from '../components/ProgressRing'
 import { EXERCISE_CREDIT_RATIO } from '../lib/calories'
-import { useApp } from '../state/AppState'
+import { buildDailyCoach } from '../lib/coach'
+import { todayKey } from '../lib/types'
+import { useApp } from '../state/useApp'
 
 export function TodayScreen() {
   const {
@@ -15,16 +18,27 @@ export function TodayScreen() {
     day,
     tonight,
     recentFoods,
+    days,
+    settings,
+    weights,
     addWater,
     addExercise,
     reeatFood,
+    addManualFood,
+    copyFoods,
+    syncHealth,
+    setRecordDate,
     setTab,
   } = useApp()
+  const [healthMessage, setHealthMessage] = useState('')
 
   if (!profile || !plan || !weekly || !tonight) return null
 
   const waterPct = Math.min(100, Math.round((waterMl / plan.waterMl) * 100))
   const over = remaining < 0
+  const yesterday = previousDateKey()
+  const yesterdayFoods = days[yesterday]?.foods ?? []
+  const coach = buildDailyCoach(day, plan, weights)
 
   return (
     <div className="screen">
@@ -48,7 +62,7 @@ export function TodayScreen() {
           value={Math.abs(remaining)}
           max={plan.calorieBudget}
           label={over ? '今日已超出' : '饮食预算还剩'}
-          sublabel={`固定预算 ${plan.calorieBudget} kcal · 估算`}
+          sublabel={`固定预算 ${plan.calorieBudget} kcal${plan.budgetAdjustmentKcal ? ` · 已调整 ${plan.budgetAdjustmentKcal > 0 ? '+' : ''}${plan.budgetAdjustmentKcal}` : ''}`}
           accent={over ? '#c2784a' : '#0f766e'}
         />
       </motion.div>
@@ -66,8 +80,36 @@ export function TodayScreen() {
           </p>
         )}
         <p className="hint" style={{ marginTop: 6 }}>
-          运动已记录 {burned} kcal，仅折算 {Math.round(EXERCISE_CREDIT_RATIO * 100)}%（+{exerciseCredit}）计入可吃热量，避免与 TDEE 重复计算。
+          运动日志 {burned} kcal；仅手动记录按 {Math.round(EXERCISE_CREDIT_RATIO * 100)}%（+{exerciseCredit}）折算，Apple 健康数据不返还可吃热量。
         </p>
+      </div>
+
+      <div className="panel coach-card" style={{ marginTop: 14 }}>
+        <div className="row">
+          <div className="eyebrow">此刻最值得做</div>
+          <span className="chip">日减教练</span>
+        </div>
+        <h2>{coach.title}</h2>
+        <p className="hint">{coach.detail}</p>
+        <button
+          type="button"
+          className="btn btn-ghost btn-block"
+          style={{ marginTop: 12 }}
+          onClick={() => {
+            if (coach.kind === 'weight') {
+              setTab('me')
+              return
+            }
+            if (coach.kind === 'water') {
+              addWater(settings.quickWaterMl[0] ?? 200)
+              return
+            }
+            setRecordDate(todayKey())
+            setTab('food')
+          }}
+        >
+          {coach.cta}
+        </button>
       </div>
 
       <div className="panel" style={{ marginTop: 14 }}>
@@ -87,7 +129,10 @@ export function TodayScreen() {
           type="button"
           className="btn btn-primary btn-block"
           style={{ marginTop: 14 }}
-          onClick={() => setTab('food')}
+          onClick={() => {
+            setRecordDate(todayKey())
+            setTab('food')
+          }}
         >
           拍这一顿 / 快速记账
         </button>
@@ -97,7 +142,14 @@ export function TodayScreen() {
         <div className="panel" style={{ marginTop: 14 }}>
           <div className="row">
             <div className="eyebrow">最近吃过 · 再吃一次</div>
-            <button type="button" className="hint" onClick={() => setTab('food')}>
+            <button
+              type="button"
+              className="hint"
+              onClick={() => {
+                setRecordDate(todayKey())
+                setTab('food')
+              }}
+            >
               更多
             </button>
           </div>
@@ -108,6 +160,37 @@ export function TodayScreen() {
               </button>
             ))}
           </div>
+        </div>
+      )}
+
+      {settings.savedMeals.length > 0 && (
+        <div className="panel" style={{ marginTop: 14 }}>
+          <div className="eyebrow">常用餐</div>
+          <div className="quick-meals">
+            {settings.savedMeals.slice(0, 3).map((meal) => (
+              <button
+                key={meal.id}
+                type="button"
+                className="quick-meal"
+                onClick={() => addManualFood(meal.name, meal.kcal, todayKey(), meal.meal)}
+              >
+                <span>{meal.name}</span>
+                <span className="hint">{meal.kcal} kcal</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {yesterdayFoods.length > 0 && (
+        <div className="panel copy-yesterday" style={{ marginTop: 14 }}>
+          <div>
+            <div className="eyebrow">昨天吃得差不多？</div>
+            <strong>一键复制 {yesterdayFoods.length} 项饮食</strong>
+          </div>
+          <button type="button" className="btn btn-ghost" onClick={() => copyFoods(yesterday)}>
+            复制
+          </button>
         </div>
       )}
 
@@ -134,7 +217,7 @@ export function TodayScreen() {
           />
         </div>
         <div className="quick-grid" style={{ marginTop: 12 }}>
-          {[200, 300, 500].map((ml) => (
+          {settings.quickWaterMl.map((ml) => (
             <button key={ml} type="button" className="quick-btn" onClick={() => addWater(ml)}>
               +{ml}ml
             </button>
@@ -156,6 +239,43 @@ export function TodayScreen() {
         >
           记一次快走
         </button>
+      </div>
+
+      <div className="panel health-summary" style={{ marginTop: 14 }}>
+        <div className="row">
+          <div>
+            <div className="eyebrow">Apple 健康 · 今日</div>
+            <strong>{day.health ? `${day.health.steps.toLocaleString()} 步` : '尚未同步'}</strong>
+          </div>
+          <span className="chip">只读</span>
+        </div>
+        {day.health ? (
+          <div className="health-metrics">
+            <div><span>活动能量</span><strong>{day.health.activeEnergyKcal} kcal</strong></div>
+            <div><span>训练</span><strong>{day.health.workoutMinutes} 分钟</strong></div>
+          </div>
+        ) : (
+          <p className="hint" style={{ marginTop: 8 }}>在 iPhone 上授权后读取步数、活动能量和训练时长。</p>
+        )}
+        <button
+          type="button"
+          className="btn btn-ghost btn-block"
+          style={{ marginTop: 12 }}
+          onClick={async () => {
+            setHealthMessage('同步中…')
+            const result = await syncHealth()
+            setHealthMessage({
+              synced: '已同步今日 Apple 健康数据。',
+              unavailable: '请在 iPhone 安装版中使用 HealthKit。',
+              denied: '未获得读取授权，可在“健康”App 中调整。',
+              failed: '同步失败，请稍后重试。',
+            }[result])
+          }}
+        >
+          {day.health ? '重新同步' : '授权并同步'}
+        </button>
+        {healthMessage && <p className="save-confirmation" role="status">{healthMessage}</p>}
+        <p className="hint" style={{ marginTop: 8 }}>活动能量仅展示，不计入饮食预算。</p>
       </div>
 
       {day.foods.length > 0 && (
@@ -186,4 +306,10 @@ export function TodayScreen() {
       )}
     </div>
   )
+}
+
+function previousDateKey(): string {
+  const date = new Date()
+  date.setDate(date.getDate() - 1)
+  return todayKey(date)
 }

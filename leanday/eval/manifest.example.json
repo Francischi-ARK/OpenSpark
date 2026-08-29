@@ -1,0 +1,8 @@
+[
+  { "id": "gongbao-rice-01", "image": "photos/gongbao-rice-01.jpg", "expected": ["宫保鸡丁", "白米饭"] },
+  { "id": "tomato-egg-01", "image": "photos/tomato-egg-01.jpg", "expected": ["番茄炒蛋"] },
+  { "id": "beef-noodle-01", "image": "photos/beef-noodle-01.jpg", "expected": ["牛肉面"] },
+  { "id": "malatang-01", "image": "photos/malatang-01.jpg", "expected": ["麻辣烫"] },
+  { "id": "fish-rice-01", "image": "photos/fish-rice-01.jpg", "expected": ["清蒸鱼", "白米饭"] },
+  { "id": "oat-yogurt-01", "image": "photos/oat-yogurt-01.jpg", "expected": ["燕麦酸奶碗"] }
+]

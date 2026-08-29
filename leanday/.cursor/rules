@@ -1,0 +1,29 @@
+---
+description: LeanDay development contract
+globs: "leanday/**"
+alwaysApply: true
+---
+
+# LeanDay 方向
+
+- 产品聚焦「拍食物 → 确认分量 → 知道下一顿怎么吃」。不要做课程库、社区、商城。
+- 食物识别必须先让用户确认；热量是估算，不能做医疗承诺。
+- Apple 健康当前只读步数、活动能量、训练时长；导入值只展示，不增加饮食预算。
+- 动态预算建议最多 ±100 kcal，必须有足够记录证据，且需用户确认。
+- 匿名诊断默认关闭；不要上传照片、菜名、姓名、体重、自由文本或健康数值。
+
+# 开发入口
+
+- 状态与数据：`src/state/AppState.tsx`、`src/lib/storage.ts`
+- 方案算法：`src/lib/calories.ts`
+- 复盘与动态建议：`src/lib/history.ts`
+- 教练：`src/lib/coach.ts`
+- 识别服务：`server/recognize.mjs`、`api/recognize.mjs`
+- HealthKit：`src/lib/healthkit.ts`、`ios/App/App/LeanDayHealthPlugin.swift`
+- 交接与验收：`HANDOFF.md`
+
+# 验证要求
+
+- 每次收尾至少运行：`npm test`、`npm run lint`、`npx tsc --noEmit -p tsconfig.app.json`。
+- 改 iOS 时运行：`npm run ios:sync`，并尽可能用 Xcode 编译。
+- 改识别时运行：`npm run verify:recognition`、`npm run eval:food`、`npm run eval:gate`；没有真实样本时明确标记未验收。
